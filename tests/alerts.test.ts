@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 
 import { budget } from '@/config/budget';
+import { schedule } from '@/config/schedule';
 import { dailyAlerts, monthlyAlerts, publishAlerts } from '@/pipeline/alerts';
 import { projectMonthlyCost } from '@/pipeline/cost-projection';
 
@@ -26,11 +27,11 @@ function projection(costFixed: number, costVariable: number, articlesBuilt: numb
  * 리터럴로 두면 예산을 바꿀 때마다 이 파일이 깨진다 (실제로 $25 → $40 에서 깨졌다).
  * 경보가 검사하는 것은 "예산 대비" 이지 특정 금액이 아니다.
  */
-const OVER_BUDGET_PER_DAY = (budget.monthlyUsd * 1.2) / 30;
+const OVER_BUDGET_PER_DAY = (budget.monthlyUsd * 1.2) / schedule.runsPerMonth;
 
 describe('dailyAlerts — 예산 (7.5)', () => {
   it('예산의 80% 를 넘으면 알린다', () => {
-    const perDay = (budget.monthlyUsd * budget.alertRatio) / 30;
+    const perDay = (budget.monthlyUsd * budget.alertRatio) / schedule.runsPerMonth;
     const alerts = dailyAlerts({
       projection: projection(perDay, 0, 1),
       articlesBuilt: 1,

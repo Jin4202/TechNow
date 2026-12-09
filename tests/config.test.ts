@@ -5,6 +5,7 @@ import { categoryLabel, CATEGORIES } from '@/config/categories';
 import { DEFAULT_LOCALE, LOCALES } from '@/config/locales';
 import { MODEL_HAIKU, MODEL_SONNET, models, sourceReadingModels } from '@/config/models';
 import { activeProfile, PROFILE_NAMES, PROFILES } from '@/config/profiles';
+import { RUN_WEEKDAYS, schedule } from '@/config/schedule';
 import { ALL_ASSETS, requiredAssets } from '@/config/required-assets';
 import { thresholds } from '@/config/thresholds';
 import { Constants } from '@/db/types';
@@ -62,7 +63,7 @@ describe('발행 프로필 (D-61)', () => {
     vi.stubEnv('TECHNOW_PROFILE', 'one');
     expect(thresholds.dailyCap).toBe(1);
     expect(thresholds.rescoreTopN).toBe(3);
-    expect(budget.monthlyUsd).toBe(18);
+    expect(budget.monthlyUsd).toBeCloseTo(0.6 * schedule.runsPerMonth, 6);
   });
 
   it('모르는 이름이면 경고하고 two — 오타로 파이프라인이 멈추면 안 된다', () => {
@@ -87,7 +88,7 @@ describe('발행 프로필 (D-61)', () => {
   it.each(PROFILE_NAMES)('%s 프로필: 편수가 적을수록 예산도 작다', (name) => {
     const bigger = PROFILE_NAMES.filter((other) => PROFILES[other].dailyCap > PROFILES[name].dailyCap);
     for (const other of bigger) {
-      expect(PROFILES[name].monthlyUsd).toBeLessThan(PROFILES[other].monthlyUsd);
+      expect(PROFILES[name].perRunUsd).toBeLessThan(PROFILES[other].perRunUsd);
     }
   });
 });
@@ -139,11 +140,12 @@ describe('budget', () => {
   });
 
   it.each(PROFILE_NAMES)(
-    '%s 프로필: 일 상한으로 한 달을 채워도 변동비가 월 예산을 넘지 않는다 (D-07)',
+    '%s 프로필: 매 런 상한을 채워도 변동비가 월 예산을 넘지 않는다 (D-07)',
     (name) => {
       const profile = PROFILES[name];
-      const variableMonthly = budget.variableUsdPerArticle * profile.dailyCap * 30;
-      expect(variableMonthly).toBeLessThan(profile.monthlyUsd);
+      const runs = schedule.runsPerMonth;
+      const variableMonthly = budget.variableUsdPerArticle * profile.dailyCap * runs;
+      expect(variableMonthly).toBeLessThan(profile.perRunUsd * runs);
     },
   );
 });
@@ -193,5 +195,35 @@ describe('필수 자산 (4.6)', () => {
     // 커버 없는 기사는 그날 아침 발행에서 빠진다 (기획서 §2.4).
     // placeholder 이미지를 대신 넣지 않는다 (CLAUDE.md §5)
     expect(requiredAssets).toContain('cover_image');
+  });
+});
+
+/**
+ * 발행 주기 (D-62). 월·금 주 2회.
+ *
+ * 발굴과 발행이 같은 요일이어야 한다 — 어긋나면 01:00 에 만든 기사가 그날
+ * 07:00 에 나가지 못하고 다음 발행일까지 `ready` 로 묵는다.
+ */
+describe('schedule', () => {
+  it('월요일과 금요일에 돈다', () => {
+    expect([...RUN_WEEKDAYS]).toEqual([1, 5]);
+  });
+
+  it('발굴(01:00)과 발행(07:00)이 같은 요일이다', () => {
+    const days = (cron: string) => cron.split(' ')[4];
+    expect(schedule.pipelineCron).toBe('0 1 * * 1,5');
+    expect(schedule.publishCron).toBe('0 7 * * 1,5');
+    expect(days(schedule.pipelineCron)).toBe(days(schedule.publishCron));
+  });
+
+  it('월 실행 횟수는 주 2회 × 52주 / 12달이다', () => {
+    expect(schedule.runsPerMonth).toBeCloseTo(8.667, 3);
+  });
+
+  it('two 프로필 예산은 평소 지출(회당 약 $0.72) 바로 위에 알림선이 선다', () => {
+    const monthly = PROFILES.two.perRunUsd * schedule.runsPerMonth;
+    const usual = 0.72 * schedule.runsPerMonth;
+    expect(monthly * budget.alertRatio).toBeGreaterThan(usual);
+    expect(monthly * budget.alertRatio).toBeLessThan(usual * 1.5);
   });
 });

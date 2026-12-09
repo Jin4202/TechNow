@@ -1,4 +1,5 @@
 import { activeProfile } from './profiles';
+import { schedule } from './schedule';
 
 /**
  * 비용 상한과 예산.
@@ -33,16 +34,19 @@ export const budget = {
    * 40 → **발행 프로필이 정한다** (2026-09-14, D-61). two $30 · one $18.
    * 상한이 줄면 예산도 줄여야 알림선(80%)이 평소 지출 바로 위에 선다 — $40 을
    * 그대로 두면 알림선 $32 에 2편 지출 $21.5 라 알림이 영영 울리지 않는다.
+   *
+   * → **실행당 예산 × 월 실행 횟수** (2026-12-09, D-62). 주 2회로 줄면서
+   * 월 $30 을 그대로 두면 같은 이유로 알림이 죽는다. two 는 약 $8.67.
    */
   get monthlyUsd() {
-    return activeProfile().monthlyUsd;
+    return activeProfile().perRunUsd * schedule.runsPerMonth;
   },
 
   /**
    * 기사당 변동비 **목표** (USD). 실측이 아니다.
    *
    * 고정비(발굴~선정)는 여기 포함되지 않는다 (D-07).
-   * 예산 계산식: cost_fixed × 30 + cost_variable × 기사 수 <= monthlyUsd
+   * 예산 계산식: (cost_fixed + cost_variable) × 월 실행 횟수 <= monthlyUsd (D-62)
    *
    * 0.2 → 0.24 (2026-09-06, D-46). 상한 5편에서 0.24 × 5 × 30 = $36 이고
    * 고정비 $2.7 을 더해 $38.7 로 예산 $40 안에 든다.

@@ -48,9 +48,11 @@ Trigger.dev 무료 티어 스케줄 한도는 10개다. 여유가 있으므로 *
 
 | 스케줄 | 시각 | 역할 |
 |---|---|---|
-| `daily-pipeline` | 01:00 America/Los_Angeles | 발굴 → 선정 → 기사 생성 → `ready` 까지 |
-| `publish-batch` | 07:00 America/Los_Angeles | `ready` 인 기사를 일괄 `published` |
+| `daily-pipeline` | 월·금 01:00 America/Los_Angeles | 발굴 → 선정 → 기사 생성 → `ready` 까지 |
+| `publish-batch` | 월·금 07:00 America/Los_Angeles | `ready` 인 기사를 일괄 `published` |
 | `monthly-summary` | 매월 1일 | 전월 스크랩 요약 |
+
+**주 2회다 (D-62).** 요일은 `src/config/schedule.ts` 한 곳이고, 월 예산 환산도 그 값(월 실행 횟수)을 쓴다. 태스크 id 의 `daily` 는 역사적 이름이다.
 
 파이프라인 런이 걸려 있거나 실패해도 발행 스케줄은 독립적으로 돌아 `ready` 기사를 내보낸다. 두 런을 하나로 묶어 6시간 대기시키면 파이프라인 장애가 그대로 발행 장애가 된다.
 
