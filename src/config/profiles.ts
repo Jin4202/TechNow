@@ -9,10 +9,14 @@
  * 서로를 전제한다 — 2편 프로필에 상한만 5 로 덮으면 "논문 최대 1" 이 5편 중 1편이
  * 되어 규칙의 뜻이 바뀐다. 그래서 묶음 단위로만 고른다.
  *
- * 비용 (2026-09-08 ~ 09-14 실측: 기사당 변동비 $0.307, 고정비 $0.102/일):
+ * **"하루" 는 실행 한 번이다.** 2026-12-09 부터 월·금 주 2회만 돈다 (D-62).
+ * `dailyCap` 이라는 이름은 남아 있지만 뜻은 "한 번 발행에 몇 편" 이다.
  *
- *   two  2편  월 약 $21.5  예산 $30  알림선 $24
- *   one  1편  월 약 $12.3  예산 $18  알림선 $14.4
+ * 비용 (2026-09-08 ~ 09-14 실측: 기사당 변동비 $0.307, 고정비 $0.102/회).
+ * 월 실행 약 8.7회(주 2회) 기준:
+ *
+ *   two  2편/회  회당 약 $0.72  월 약 $6.2  예산 $8.67  알림선 $6.93
+ *   one  1편/회  회당 약 $0.41  월 약 $3.5  예산 $5.20  알림선 $4.16
  *
  * 예산이 프로필에 묶인 이유: 알림(예산의 80%)이 **평소 지출 바로 위**에 서야 이상을
  * 잡는다. 5편 시절 예산 $40 을 그대로 두면 알림선 $32 에 2편 지출 $21.5 라 영영
@@ -51,8 +55,15 @@ export interface PublishingProfile {
    * 판정은 채점의 예측이 아니라 **이미 만들어진 기사의 실제 분야**를 본다
    */
   distinctCategories: boolean;
-  /** 월 총예산 (USD). 알림은 이 값의 `budget.alertRatio` 에서 울린다 */
-  monthlyUsd: number;
+  /**
+   * 한 번 실행할 때의 예산 (USD). 월 예산은 이 값 × 월 실행 횟수다
+   * (`budget.monthlyUsd`, D-62). 알림은 그 값의 `budget.alertRatio` 에서 울린다.
+   *
+   * 실행당으로 두는 이유: 주기(`config/schedule.ts`)를 바꿔도 알림선이 평소
+   * 지출 바로 위에 그대로 서게 하려고. 매일 돌던 시절의 월 $30 / $18 을 30 으로
+   * 나눈 값이다
+   */
+  perRunUsd: number;
 }
 
 export const PROFILES: Record<ProfileName, PublishingProfile> = {
@@ -66,7 +77,7 @@ export const PROFILES: Record<ProfileName, PublishingProfile> = {
     rescoreTopN: 6,
     papers: { mode: 'quota', max: 1 },
     distinctCategories: true,
-    monthlyUsd: 30,
+    perRunUsd: 1.0,
   },
   /**
    * 하루 1편. 비논문 우선 — 한 편뿐인 날 그게 논문 요약이면 그날 사이트의 인상이
@@ -78,7 +89,7 @@ export const PROFILES: Record<ProfileName, PublishingProfile> = {
     rescoreTopN: 3,
     papers: { mode: 'last-resort' },
     distinctCategories: false,
-    monthlyUsd: 18,
+    perRunUsd: 0.6,
   },
 };
 

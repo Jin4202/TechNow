@@ -2,6 +2,7 @@ import { logger, schedules } from '@trigger.dev/sdk';
 
 import { getAnthropic, ZERO_USAGE } from '@/clients/anthropic';
 import { FalClient } from '@/clients/fal';
+import { schedule, SCHEDULE_TIMEZONE } from '@/config/schedule';
 import { createServiceClient } from '@/db/supabase/service';
 import { dailyAlerts } from '@/pipeline/alerts';
 import { runDailyDiscovery } from '@/pipeline/run-daily';
@@ -16,7 +17,7 @@ import type { BuildTopicResult } from '@/pipeline/build-topic';
  *
  * CLAUDE.md §3 — 얇은 래퍼다. 흐름은 src/pipeline/run-daily.ts 에 있다.
  *
- * 01:00 America/Los_Angeles 시작. 토픽마다 자식 태스크를 띄우고 기다린다 —
+ * 월·금 01:00 America/Los_Angeles 시작 (D-62, `config/schedule.ts`). 토픽마다 자식 태스크를 띄우고 기다린다 —
  * 한 기사의 실패가 다른 기사를 막지 않고, 재시도도 그 단위로 돈다.
  *
  * 발행은 07:00 별도 스케줄이 맡는다 (D-04).
@@ -24,8 +25,8 @@ import type { BuildTopicResult } from '@/pipeline/build-topic';
 export const dailyPipeline = schedules.task({
   id: 'daily-pipeline',
   cron: {
-    pattern: '0 1 * * *',
-    timezone: 'America/Los_Angeles',
+    pattern: schedule.pipelineCron,
+    timezone: SCHEDULE_TIMEZONE,
     environments: ['PRODUCTION'],
   },
   // 자식 태스크를 기다리는 시간은 체크포인트되어 이 한도에 포함되지 않는다

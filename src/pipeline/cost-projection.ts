@@ -1,6 +1,7 @@
 import { estimateCost, type TokenUsage } from '@/clients/anthropic';
 import { budget } from '@/config/budget';
 import { coverUsdPerImage } from '@/config/covers';
+import { schedule } from '@/config/schedule';
 import {
   CACHE_READ_MULTIPLIER,
   CACHE_WRITE_MULTIPLIER,
@@ -10,13 +11,14 @@ import {
 } from '@/config/models';
 
 /**
- * 하루치 실측 비용을 월 예산으로 환산한다 (D-07, 로드맵 3.16a).
+ * 한 번 실행한 실측 비용을 월 예산으로 환산한다 (D-07, 로드맵 3.16a).
  *
- * 계산식은 D-07 그대로다:
+ * 계산식은 D-07 에서 30 을 월 실행 횟수로 바꾼 것이다 (D-62):
  *
- *     cost_fixed × 30 + cost_variable_per_article × 기사수 × 30 <= monthlyUsd
+ *     cost_fixed × runs + cost_variable_per_article × 기사수 × runs <= monthlyUsd
  *
- * 고정비는 기사가 0건인 날에도 발생하므로 30일 전체에 곱하고, 변동비는
+ * `runs` 는 `schedule.runsPerMonth` — 주 2회면 약 8.7. 매일 돌던 시절엔 30 이었다.
+ * 고정비는 기사가 0건인 런에도 발생하므로 모든 런에 곱하고, 변동비는
  * 기사 수에 비례한다. 그래서 한 값으로 합쳐 두면 예산 판단을 할 수 없다.
  *
  * **한 런의 값이라 표본이 1이다.** 경보가 아니라 관측이다 — 이 함수는 아무것도
@@ -57,7 +59,7 @@ export interface CostProjection {
   articlesBuilt: number;
   /** 기사 1편당 변동비. 0건이면 null — 나눌 수가 없다 */
   variablePerArticle: number | null;
-  /** 이 페이스가 30일 이어질 때의 월 비용 */
+  /** 이 페이스로 한 달치 런(`schedule.runsPerMonth`)을 돌 때의 월 비용 */
   projectedMonthlyUsd: number;
   /** 예산 대비 비율 */
   ratio: number;
@@ -71,16 +73,17 @@ export function projectMonthlyCost(input: {
   costFixed: number;
   costVariable: number;
   articlesBuilt: number;
-  days?: number;
+  /** 월 실행 횟수. 기본은 발행 주기에서 온다 (D-62) */
+  runs?: number;
 }): CostProjection {
-  const days = input.days ?? 30;
+  const runs = input.runs ?? schedule.runsPerMonth;
   const { articlesBuilt } = input;
 
-  // 기사가 0건인 날의 변동비는 조사 실패분이다. 편당으로 나눌 수 없으므로
-  // 그날 쓴 만큼만 그대로 30일에 곱한다
+  // 기사가 0건인 런의 변동비는 조사 실패분이다. 편당으로 나눌 수 없으므로
+  // 그 런에 쓴 만큼만 그대로 월 실행 횟수에 곱한다
   const variablePerArticle = articlesBuilt > 0 ? input.costVariable / articlesBuilt : null;
 
-  const projectedMonthlyUsd = input.costFixed * days + input.costVariable * days;
+  const projectedMonthlyUsd = input.costFixed * runs + input.costVariable * runs;
   const ratio = projectedMonthlyUsd / budget.monthlyUsd;
 
   return {

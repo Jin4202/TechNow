@@ -1,5 +1,6 @@
 import { logger, schedules } from '@trigger.dev/sdk';
 
+import { schedule, SCHEDULE_TIMEZONE } from '@/config/schedule';
 import { publishAlerts } from '@/pipeline/alerts';
 import { createServiceClient } from '@/db/supabase/service';
 import { publishReadyArticles } from '@/pipeline/publish/publish-ready';
@@ -9,7 +10,7 @@ import { alertTask } from './alert';
 /**
  * 발행 태스크 (로드맵 3.13).
  *
- * 07:00 America/Los_Angeles 에 `ready` 인 기사를 일괄 `published` 로 넘긴다.
+ * 월·금 07:00 America/Los_Angeles 에 (D-62) `ready` 인 기사를 일괄 `published` 로 넘긴다.
  *
  * 일간 파이프라인(01:00)과 **별도 스케줄**이다 (D-04). 파이프라인이 걸려 있거나
  * 실패해도 발행은 독립적으로 돌아 이미 준비된 기사를 내보낸다.
@@ -18,8 +19,8 @@ import { alertTask } from './alert';
 export const publishBatch = schedules.task({
   id: 'publish-batch',
   cron: {
-    pattern: '0 7 * * *',
-    timezone: 'America/Los_Angeles',
+    pattern: schedule.publishCron,
+    timezone: SCHEDULE_TIMEZONE,
     environments: ['PRODUCTION'],
   },
   retry: { maxAttempts: 2 },
