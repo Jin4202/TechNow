@@ -226,7 +226,10 @@ export async function sweepPendingAssets(
   db: ServiceClient,
   claude: AnthropicClient,
   fal: FalClient,
-  options: { onInfo?: (message: string, data: Record<string, unknown>) => void } = {},
+  options: {
+    onInfo?: (message: string, data: Record<string, unknown>) => void;
+    onWarn?: (message: string, data: Record<string, unknown>) => void;
+  } = {},
 ): Promise<SweepResult> {
   const pending: PendingArticle[] = await articlesAwaitingAssets(db);
 
@@ -241,7 +244,8 @@ export async function sweepPendingAssets(
 
     if (result.ready) promoted += 1;
     else {
-      options.onInfo?.('자산을 아직 못 채웠다', {
+      // 경고로 남긴다. info 는 대시보드에서 다른 로그에 묻혀 원인을 못 찾는다
+      (options.onWarn ?? options.onInfo)?.('자산을 아직 못 채웠다', {
         articleId: article.id,
         failures: result.failures,
       });

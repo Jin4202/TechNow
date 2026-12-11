@@ -28,15 +28,24 @@ const article = {
   ],
 };
 
-function fakeClaude(output: unknown) {
+function fakeClaude(output: unknown, stopReason = 'end_turn') {
   const prompts: string[] = [];
+  const maxTokens: number[] = [];
 
   const claude = {
     messages: {
-      parse: async ({ messages }: { messages: { content: string }[] }) => {
+      parse: async ({
+        messages,
+        max_tokens,
+      }: {
+        messages: { content: string }[];
+        max_tokens: number;
+      }) => {
         prompts.push(messages[0]!.content);
+        maxTokens.push(max_tokens);
         return {
           parsed_output: output,
+          stop_reason: stopReason,
           usage: {
             input_tokens: 500,
             output_tokens: 80,
@@ -48,7 +57,7 @@ function fakeClaude(output: unknown) {
     },
   };
 
-  return { claude: claude as unknown as AnthropicClient, prompts };
+  return { claude: claude as unknown as AnthropicClient, prompts, maxTokens };
 }
 
 const good = {
@@ -82,6 +91,30 @@ describe('chooseCoverConcept', () => {
     const result = await chooseCoverConcept(claude, article);
 
     expect(result.failure).toBe('empty-scene');
+  });
+
+  it('한도에 걸려 잘리면 unparsable 이 아니라 truncated 다', async () => {
+    // 사고 토큰이 한도를 먹으면 parsed_output 이 비어 온다 (2026-12-11)
+    const { claude } = fakeClaude(null, 'max_tokens');
+    const result = await chooseCoverConcept(claude, article);
+
+    expect(result.failure).toBe('truncated');
+    expect(result.concept).toBeNull();
+    expect(result.usage.inputTokens).toBe(500);
+  });
+
+  it('거절되면 refused 다', async () => {
+    const { claude } = fakeClaude(null, 'refusal');
+    const result = await chooseCoverConcept(claude, article);
+
+    expect(result.failure).toBe('refused');
+  });
+
+  it('사고 토큰이 들어갈 만큼 한도를 둔다 — 1000 에서 잘렸다', async () => {
+    const { claude, maxTokens } = fakeClaude(good);
+    await chooseCoverConcept(claude, article);
+
+    expect(maxTokens[0]).toBeGreaterThanOrEqual(8000);
   });
 
   it('실패해도 사용량은 돌려준다 — 비용은 이미 나갔다', async () => {

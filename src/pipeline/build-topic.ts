@@ -67,6 +67,11 @@ export interface BuildTopicResult {
   imagesGenerated?: number;
   /** 자산을 못 채워 발행 대기로 남았는가 */
   awaitingAssets?: boolean;
+  /**
+   * 못 채운 자산과 사유. 다음 런의 스윕이 다시 시도하지만, 왜 실패했는지는
+   * 여기서만 알 수 있다. 버리면 대시보드에 "이미지 0장" 만 남는다 (2026-12-11)
+   */
+  assetFailures?: { asset: string; failure: string; detail: string }[];
 }
 
 /**
@@ -210,5 +215,6 @@ export async function buildTopic(
     assetsFilled: assets?.filled ?? [],
     awaitingAssets: assets ? !assets.ready : false,
     imagesGenerated: assets?.imagesGenerated ?? 0,
+    assetFailures: assets?.failures ?? [],
   };
 }

@@ -27,7 +27,11 @@ export type ConceptFailure =
   /** 구조화 출력이 스키마에 맞지 않음 */
   | 'unparsable'
   /** 장면 설명이 비었거나 그릴 수 없음 */
-  | 'empty-scene';
+  | 'empty-scene'
+  /** max_tokens 에 걸려 출력이 잘림. 사고 토큰도 같은 한도를 쓴다 */
+  | 'truncated'
+  /** 안전 분류기가 거절함 (stop_reason: refusal) */
+  | 'refused';
 
 export interface ConceptResult {
   concept: CoverConcept | null;
@@ -39,13 +43,24 @@ export interface ConceptResult {
 /** 장면 설명이 이보다 짧으면 그릴 것이 없다 */
 const MIN_SCENE_CHARS = 20;
 
+/**
+ * 출력 한도.
+ *
+ * 처음엔 1000 이었다. 답 자체는 100 토큰 남짓이지만 Sonnet 은 thinking 을
+ * 생략하면 adaptive 로 생각하고, 그 사고 토큰도 max_tokens 를 같이 쓴다.
+ * 긴 기사에서 사고가 한도를 먹으면 출력이 잘리고 parsed_output 이 비어
+ * 'unparsable' 로 떨어졌다 (2026-12-11, 커버 없이 hold-back 된 기사).
+ * 한도는 상한일 뿐 쓴 만큼만 과금되므로 넉넉히 둔다
+ */
+const MAX_TOKENS = 16_000;
+
 export async function chooseCoverConcept(
   claude: AnthropicClient,
   article: ArticleBrief,
 ): Promise<ConceptResult> {
   const response = await claude.messages.parse({
     model: models.coverConcept,
-    max_tokens: 1000,
+    max_tokens: MAX_TOKENS,
     system: CONCEPT_SYSTEM,
     messages: [
       {
@@ -60,6 +75,16 @@ export async function chooseCoverConcept(
   });
 
   const usage = readUsage(response.usage);
+
+  // 잘리거나 거절된 출력은 스키마 오류와 원인이 다르다. 같은 이름으로 묶으면
+  // 로그만 보고는 한도를 올려야 하는지 프롬프트를 고쳐야 하는지 알 수 없다
+  if (response.stop_reason === 'max_tokens') {
+    return { concept: null, failure: 'truncated', detail: `max_tokens ${MAX_TOKENS}`, usage };
+  }
+  if (response.stop_reason === 'refusal') {
+    return { concept: null, failure: 'refused', detail: 'stop_reason refusal', usage };
+  }
+
   const parsed = CoverConceptSchema.safeParse(response.parsed_output);
 
   if (!parsed.success) {

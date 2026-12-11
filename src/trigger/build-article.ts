@@ -47,6 +47,15 @@ export const buildArticleTask = task({
       });
     }
 
+    // 기사는 만들었지만 자산이 빠진 경우. 기사 생성 실패가 아니므로 위와 따로 남긴다
+    if (result.assetFailures && result.assetFailures.length > 0) {
+      logger.warn('자산 채우기 실패', {
+        topicTitle: payload.topicTitle,
+        articleId: result.articleId ?? '',
+        failures: result.assetFailures,
+      });
+    }
+
     return result;
   },
 });
