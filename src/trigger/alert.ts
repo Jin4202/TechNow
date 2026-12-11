@@ -22,6 +22,8 @@ export type AlertKind =
   | 'articles-failed'
   /** 런은 돌았는데 기사가 하나도 안 나옴 */
   | 'no-articles'
+  /** 1차 채점 청크가 실패함. 대개 API 키·요금 같은 런 밖의 원인 */
+  | 'scoring-failed'
   /** 월간 요약을 못 만든 사용자가 있음 */
   | 'summaries-skipped';
 

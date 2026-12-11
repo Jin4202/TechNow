@@ -78,6 +78,12 @@ export interface DailyRunResult {
   skipped: number;
   topics: number;
   groupingFellBack: boolean;
+  /**
+   * 실패한 채점 청크의 오류. 전부 실패하면 선정할 토픽이 없어 기사 생성을
+   * 시도조차 안 한다 — buildAttempts 가 0 이라 "기사 0건" 알림도 안 울린다.
+   * 키가 죽었던 2026-12-11 이 그랬다. 그래서 따로 센다
+   */
+  scoringFailedChunks: string[];
   rescored: number;
   selection: ReturnType<typeof summarizeSelection>;
   /** 실제로 만들어진 기사 수 */
@@ -126,7 +132,7 @@ export async function runDailyDiscovery(
     //
     // 오늘 기사를 만들기 **전**에 한다. 어제 번역에 실패한 기사가 오늘 아침
     // 발행에 들어가야 하고, 오늘 작업이 어디서 막히든 어제 것은 이미 끝나 있어야 한다
-    const sweep = await sweepPendingAssets(db, claude, fal, { onInfo: info });
+    const sweep = await sweepPendingAssets(db, claude, fal, { onInfo: info, onWarn: warn });
     if (sweep.scanned > 0) {
       info('대기 기사 자산 스윕', {
         scanned: sweep.scanned,
@@ -387,6 +393,7 @@ export async function runDailyDiscovery(
       skipped: skippedCount,
       topics: topics.length,
       groupingFellBack: grouping.usedFallback,
+      scoringFailedChunks: scoring.failedChunks,
       rescored: rescore.outcomes.filter((o) => o.rescored).length,
       selection,
       articlesBuilt: articleIdByIndex.size,

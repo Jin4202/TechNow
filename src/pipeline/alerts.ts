@@ -11,7 +11,7 @@ import type { CostProjection } from '@/pipeline/cost-projection';
  */
 
 export interface Alert {
-  kind: 'budget' | 'articles-failed' | 'no-articles' | 'summaries-skipped';
+  kind: 'budget' | 'articles-failed' | 'no-articles' | 'scoring-failed' | 'summaries-skipped';
   message: string;
   data: Record<string, unknown>;
 }
@@ -26,6 +26,8 @@ export function dailyAlerts(input: {
   projection: CostProjection;
   articlesBuilt: number;
   buildAttempts: number;
+  /** 실패한 채점 청크의 오류. 없으면 빈 배열 */
+  scoringFailedChunks?: readonly string[];
 }): Alert[] {
   const alerts: Alert[] = [];
 
@@ -49,6 +51,18 @@ export function dailyAlerts(input: {
       kind: 'no-articles',
       message: `${input.buildAttempts}개 토픽을 시도했지만 기사가 0건이다`,
       data: { buildAttempts: input.buildAttempts },
+    });
+  }
+
+  // 채점이 깨진 날. 청크 실패는 평소엔 일어나지 않는다 — 일어났다면 API 키, 요금,
+  // 모델 ID 처럼 런 밖에서 고쳐야 하는 원인이다. 전부 실패하면 시도가 0회라
+  // 위의 "기사 0건" 이 침묵하므로, 그 경우를 놓치지 않는 것이 이 알림의 목적이다
+  const failedChunks = input.scoringFailedChunks ?? [];
+  if (failedChunks.length > 0) {
+    alerts.push({
+      kind: 'scoring-failed',
+      message: `채점 청크 ${failedChunks.length}개 실패: ${failedChunks[0]!.slice(0, 200)}`,
+      data: { failedChunks: failedChunks.length, firstError: failedChunks[0] },
     });
   }
 

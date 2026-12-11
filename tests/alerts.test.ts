@@ -96,6 +96,34 @@ describe('dailyAlerts — 기사 0건', () => {
   });
 });
 
+describe('dailyAlerts — 채점 실패', () => {
+  it('채점이 전부 깨져 시도가 0회여도 알린다 (2026-12-11, API 키 401)', () => {
+    // 시도 0회라 "기사 0건" 은 침묵한다. 그 빈틈을 이 알림이 메운다
+    const error = '401 {"type":"error","error":{"type":"authentication_error"}}';
+    const alerts = dailyAlerts({
+      projection: projection(0.0001, 0, 0),
+      articlesBuilt: 0,
+      buildAttempts: 0,
+      scoringFailedChunks: [error, error, error],
+    });
+
+    expect(alerts.map((a) => a.kind)).toEqual(['scoring-failed']);
+    expect(alerts[0]!.data.failedChunks).toBe(3);
+    expect(alerts[0]!.message).toContain('authentication_error');
+  });
+
+  it('청크 실패가 없으면 알리지 않는다', () => {
+    const alerts = dailyAlerts({
+      projection: projection(0.16, 0.36, 2),
+      articlesBuilt: 2,
+      buildAttempts: 2,
+      scoringFailedChunks: [],
+    });
+
+    expect(alerts).toEqual([]);
+  });
+});
+
 describe('publishAlerts', () => {
   it('포기한 기사가 있으면 알린다 (기획서 §2.5)', () => {
     const alerts = publishAlerts({ failed: 2, heldBack: 1 });
