@@ -1,4 +1,5 @@
 import { ZERO_USAGE, addUsage, type AnthropicClient, type TokenUsage } from '@/clients/anthropic';
+import { FalSafetyError } from '@/clients/fal';
 
 import { requiredAssets } from '@/config/required-assets';
 import {
@@ -146,9 +147,10 @@ async function illustrateWithRetry(
   let usage = ZERO_USAGE;
   let images = 0;
   let last: { failure: string; detail?: string } = { failure: 'not-attempted' };
+  let retryNote: string | undefined;
 
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-    const chosen = await chooseCoverConcept(claude, article);
+    const chosen = await chooseCoverConcept(claude, article, retryNote);
     usage = addUsage(usage, chosen.usage);
 
     if (!chosen.concept) {
@@ -162,6 +164,16 @@ async function illustrateWithRetry(
       generatedUrl = image.url;
       images += 1;
     } catch (error) {
+      if (error instanceof FalSafetyError) {
+        // 그림은 만들어졌다가 걸러진 것이라 비용은 나갔다. 비용 로그에 넣는다 (D-07)
+        images += 1;
+        // 같은 장면을 다시 그려도 또 걸린다. 장면 선택부터 다시 하되, 무엇이 걸렸는지 알려준다
+        last = { failure: 'safety-filtered', detail: chosen.concept.scene };
+        retryNote =
+          `The image model's safety filter rejected this scene: "${chosen.concept.scene}". ` +
+          'Choose a different scene with no human body, injury, or medical procedure in it.';
+        continue;
+      }
       last = { failure: 'generate-failed', detail: error instanceof Error ? error.message : String(error) };
       continue;
     }

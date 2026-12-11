@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AnthropicClient } from '@/clients/anthropic';
-import type { FalClient } from '@/clients/fal';
+import { FalSafetyError, type FalClient } from '@/clients/fal';
 import type { ServiceClient } from '@/db/supabase/service';
 
 /**
@@ -64,13 +64,16 @@ function fakeClaude(output: unknown = concept) {
   return { claude: claude as unknown as AnthropicClient, calls };
 }
 
-function fakeFal(behaviour: 'ok' | 'fail' = 'ok') {
+function fakeFal(behaviour: 'ok' | 'fail' | 'safety-then-ok' = 'ok') {
   const prompts: string[] = [];
   const fal = {
     imageCount: 0,
     generate: async (_model: string, prompt: string) => {
       prompts.push(prompt);
       if (behaviour === 'fail') throw new Error('HTTP 500 fal is down');
+      if (behaviour === 'safety-then-ok' && prompts.length === 1) {
+        throw new FalSafetyError('안전 필터에 걸렸습니다. 프롬프트를 확인하세요');
+      }
       return {
         url: 'https://fal.test/image.jpg',
         width: 1024,
@@ -181,6 +184,40 @@ describe('fillAssets — 커버 이미지 (5.5)', () => {
     expect(calls).toHaveLength(2);
     // 실패한 시도는 이미지 수에 들어가지 않는다. 청구되지 않았다
     expect(result.imagesGenerated).toBe(0);
+  });
+
+  it('안전 필터에 걸리면 사유를 붙여 장면부터 다시 고른다 (D-64)', async () => {
+    // 2026-12-11: 의료 기사의 장면이 두 번 다 걸렸다. 같은 장면을 다시 그리면 또 걸린다
+    const { db, promoted } = fakeDb();
+    const { claude, calls } = fakeClaude();
+    const { fal, prompts } = fakeFal('safety-then-ok');
+
+    const result = await fillAssets(db, claude, fal, article);
+
+    expect(result.ready).toBe(true);
+    expect(promoted).toEqual(['article-1']);
+    expect(prompts).toHaveLength(2);
+    expect(calls[0]).not.toContain('PREVIOUS SCENE WAS REJECTED');
+    expect(calls[1]).toContain('PREVIOUS SCENE WAS REJECTED');
+    expect(calls[1]).toContain('drum-shaped tank');
+    // 걸러진 그림도 생성은 됐다 — 비용에 넣는다
+    expect(result.imagesGenerated).toBe(2);
+  });
+
+  it('두 번 다 걸리면 safety-filtered 로 남는다', async () => {
+    const { db } = fakeDb();
+    const { claude } = fakeClaude();
+    const fal = {
+      imageCount: 0,
+      generate: async () => {
+        throw new FalSafetyError('안전 필터에 걸렸습니다. 프롬프트를 확인하세요');
+      },
+    } as unknown as FalClient;
+
+    const result = await fillAssets(db, claude, fal, article);
+
+    expect(result.ready).toBe(false);
+    expect(result.failures[0]).toMatchObject({ asset: 'cover_image', failure: 'safety-filtered' });
   });
 
   it('장면을 못 고르면 그리지 않는다', async () => {

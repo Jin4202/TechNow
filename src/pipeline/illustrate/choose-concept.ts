@@ -53,11 +53,19 @@ const MIN_SCENE_CHARS = 20;
  * 한도는 상한일 뿐 쓴 만큼만 과금되므로 넉넉히 둔다
  */
 const MAX_TOKENS = 16_000;
+// 2026-12-11 의 실제 원인은 한도가 아니라 fal 안전 필터였다 (D-64). 한도는 그대로 둔다 —
+// 잘림이 생기면 이제 'truncated' 로 따로 보인다
 
 export async function chooseCoverConcept(
   claude: AnthropicClient,
   article: ArticleBrief,
+  /** 재시도일 때 붙일 사유. 앞 장면이 안전 필터에 걸렸을 때 쓴다 (D-64) */
+  retryNote?: string,
 ): Promise<ConceptResult> {
+  const instructions = retryNote
+    ? `${CONCEPT_INSTRUCTIONS}\n\nYOUR PREVIOUS SCENE WAS REJECTED\n${retryNote}`
+    : CONCEPT_INSTRUCTIONS;
+
   const response = await claude.messages.parse({
     model: models.coverConcept,
     max_tokens: MAX_TOKENS,
@@ -65,7 +73,7 @@ export async function chooseCoverConcept(
     messages: [
       {
         role: 'user',
-        content: `${buildArticleBrief(article)}\n\n${CONCEPT_INSTRUCTIONS}`,
+        content: `${buildArticleBrief(article)}\n\n${instructions}`,
       },
     ],
     output_config: {
