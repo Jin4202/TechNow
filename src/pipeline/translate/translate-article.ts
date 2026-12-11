@@ -65,6 +65,28 @@ export function buildArticleBlock(article: EnglishArticle): string {
   return `# Article\ntitle: ${article.title}\nsummary: ${article.oneLineSummary}\n\n${sections}`;
 }
 
+/**
+ * 같은 원문 번호를 단 번역 문단을 하나로 잇는다 (D-64).
+ *
+ * 모델이 한 문단을 둘로 나눠도 둘 다 같은 번호를 달면 원래 구조로 돌아온다.
+ * 번호 순으로 정렬한다. 빠진 번호를 채우지는 않는다 — 그건 번역이 빠진 것이고,
+ * 4.3a 의 문단 수 검사가 잡는다
+ */
+export function mergeByParagraphNumber(
+  paragraphs: readonly { n: number; text: string }[],
+): string[] {
+  const byNumber = new Map<number, string[]>();
+  for (const paragraph of paragraphs) {
+    const text = paragraph.text.trim();
+    if (!text) continue;
+    const parts = byNumber.get(paragraph.n) ?? [];
+    parts.push(text);
+    byNumber.set(paragraph.n, parts);
+  }
+
+  return [...byNumber.entries()].sort(([a], [b]) => a - b).map(([, parts]) => parts.join(' '));
+}
+
 export async function translateArticle(
   claude: AnthropicClient,
   article: EnglishArticle,
@@ -72,7 +94,7 @@ export async function translateArticle(
   retryNote?: string,
 ): Promise<TranslateResult> {
   const instructions = retryNote
-    ? `${TRANSLATE_INSTRUCTIONS}\n\nYOUR PREVIOUS ATTEMPT WAS REJECTED\n${retryNote}\nFix exactly that. Keep the rest of the translation as it was.`
+    ? `${TRANSLATE_INSTRUCTIONS}\n\nYOUR PREVIOUS ATTEMPT WAS REJECTED\n${retryNote}\nTranslate the article again and fix exactly that.`
     : TRANSLATE_INSTRUCTIONS;
 
   const response = await claude.messages.parse({
@@ -103,7 +125,7 @@ export async function translateArticle(
     oneLineSummary: parsed.data.one_line_summary.trim(),
     sections: parsed.data.sections.map((section) => ({
       heading: section.heading.trim(),
-      paragraphs: section.paragraphs.map((p) => p.trim()).filter(Boolean),
+      paragraphs: mergeByParagraphNumber(section.paragraphs),
       sources: section.sources,
     })),
   };

@@ -58,6 +58,7 @@ WHAT YOU MAY NOT CHOOSE
 - **Any scene that needs a face.** People are fine as flat silhouettes, seen from behind, or cropped below the face. A portrait is not.
 - **Proper names.** No company, institution, mission, product, or person by name — write what the thing is, not what it is called. "A wide-field space telescope", not the mission name.
 - **Charts, diagrams, infographics, and UI.** These are illustrations, not figures.
+- **Bodies, injury, or treatment on a person.** No wounds, blood, surgery, injections, patients in beds, exposed organs or brains inside a head. The image model's safety filter rejects these, and the article loses its cover. For a medical story, draw the thing at work rather than the body: a molecule, a cell, a tablet, a neuron network, a lab instrument.
 
 HOW TO WRITE THE SCENE
 

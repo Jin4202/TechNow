@@ -119,7 +119,7 @@ const goodTranslation = {
   sections: [
     {
       heading: '검출기가 본 것',
-      paragraphs: ['실험은 단 한 번의 섬광을 기록했습니다.'],
+      paragraphs: [{ n: 1, text: '실험은 단 한 번의 섬광을 기록했습니다.' }],
       sources: [1, 2],
     },
   ],

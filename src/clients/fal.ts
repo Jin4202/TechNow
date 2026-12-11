@@ -82,6 +82,12 @@ export interface FalClientOptions {
 
 export class FalError extends Error {}
 
+/**
+ * 안전 필터에 걸림. 장면을 바꾸면 통과할 수 있어서 다른 실패와 구분한다 (D-64).
+ * fal 은 이때도 HTTP 200 으로 답해 fal 대시보드에는 성공으로 집계된다
+ */
+export class FalSafetyError extends FalError {}
+
 const BASE_URL = 'https://fal.run';
 
 export class FalClient {
@@ -143,7 +149,7 @@ export class FalClient {
     // 안전 필터에 걸리면 이미지가 비어 나오거나 검은 화면이 온다.
     // 조용히 넘기지 않는다 — 발행 자산이라 사람이 알아야 한다
     if (parsed.data.has_nsfw_concepts?.some(Boolean)) {
-      throw new FalError('안전 필터에 걸렸습니다. 프롬프트를 확인하세요');
+      throw new FalSafetyError('안전 필터에 걸렸습니다. 프롬프트를 확인하세요');
     }
 
     this.imageCount += 1;

@@ -16,9 +16,27 @@ import { z } from 'zod';
  * `sources` 배열이 원문과 다르면 4.3a 가 실패로 처리한다 (D-03).
  */
 
+/**
+ * 번역 문단에 원문 문단 번호를 붙인다 (D-64).
+ *
+ * 문자열 배열만 받으면 모델이 긴 문단을 둘로 나눴을 때 어느 것이 어느 원문인지
+ * 알 수 없고, 4.3a 가 문단 수 불일치로 버린다. 재시도도 같은 문단을 또 나눴다
+ * (2026-12-11, "원문 3문단, 번역 4문단" 2회). 번호가 있으면 같은 번호끼리
+ * 코드가 이어 붙여 구조를 되살린다. 번호가 빠진 문단은 여전히 실패다
+ */
+export const KoreanParagraphSchema = z.object({
+  n: z
+    .number()
+    .int()
+    .describe('The English paragraph number this text translates — the N in "paragraph N".'),
+  text: z.string().describe('The Korean translation of that paragraph.'),
+});
+
 export const KoreanSectionSchema = z.object({
   heading: z.string().describe('Translated section heading.'),
-  paragraphs: z.array(z.string()).describe('Translated paragraphs, same count and order.'),
+  paragraphs: z
+    .array(KoreanParagraphSchema)
+    .describe('One entry per English paragraph, in order, each labelled with its paragraph number.'),
   sources: z.array(z.number().int()).describe('Copy the source numbers unchanged.'),
 });
 
@@ -40,7 +58,7 @@ export const TRANSLATE_INSTRUCTIONS = `Translate the article above into Korean.
 
 WHAT MUST NOT CHANGE
 - The number of sections, their order, and each section's "sources" array. Copy the numbers as they are.
-- The number of paragraphs in each section, and their order.
+- The number of paragraphs in each section, and their order. Label each translated paragraph with the number of the English paragraph it translates ("n"). One English paragraph becomes one Korean paragraph — never split one into two.
 - Every number, unit, date, name, and institution. Do not convert units and do not round.
 - Hedges. "preliminary", "in mice", "not yet peer reviewed", "about one in two hundred" — a hedge dropped in translation is a claim the article did not make.
 
